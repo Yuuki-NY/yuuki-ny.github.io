@@ -1422,34 +1422,43 @@ footer {
   position: relative;
   max-width: min(92vw, 1100px);
   width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   transform: scale(0.93);
-  transition: transform 0.22s cubic-bezier(0.4,0,0.2,1);
+  transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
 }
-#modal-lightbox.open .lb-img-wrap { transform: scale(1); }
+#modal-lightbox.open .lb-img-wrap {
+  transform: scale(1);
+}
 #lb-img {
-  display: block; width: 100%;
-  max-height: 76vh; object-fit: contain;
+  display: block;
+  width: 100%;
+  height: min(65vh, 620px);
+  object-fit: contain;
   border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--surface);
 }
-.lb-close {
-  position: absolute; top: -14px; right: -14px;
-  width: 36px; height: 36px; border-radius: 50%;
-  background: var(--surface); border: 1px solid var(--border);
-  color: var(--text); font-size: 1.1rem;
-  display: flex; align-items: center; justify-content: center;
-  cursor: pointer; transition: border-color var(--transition), color var(--transition);
-  z-index: 10;
-}
-.lb-close:hover { border-color: var(--accent-light); color: var(--white); }
 .lb-caption {
-  margin-top: 14px; text-align: center;
-  font-size: 0.85rem; color: var(--text); line-height: 1.5;
-  max-width: 600px; font-family: var(--font-display);
+  min-height: 44px;
+  margin-top: 12px;
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--text);
+  line-height: 1.5;
+  max-width: 720px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .lb-nav {
-  display: flex; align-items: center; gap: 16px; margin-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 10px;
+  flex-shrink: 0;
 }
 .lb-nav-btn {
   width: 36px; height: 36px; border-radius: 99px;
@@ -2254,6 +2263,13 @@ footer {
   <div class="lb-img-wrap">
     <button class="lb-close" id="lb-close" aria-label="Close lightbox">✕</button>
     <img id="lb-img" src="" alt="" style="display:none;" />
+    
+    <!-- PLACEHOLDER DIV -->
+    <div id="lb-placeholder" style="display:none; flex-direction:column; align-items:center; justify-content:center; height:50vh; background:var(--surface); border:1px solid var(--border); border-radius:12px; color:var(--muted); gap:12px;">
+      <div style="font-size:2.5rem; opacity:0.5;">🖼</div>
+      <div id="lb-ph-label" style="font-family:var(--font-mono); font-size:0.8rem; letter-spacing:0.08em;"></div>
+    </div>
+
     <div class="lb-caption" id="lb-caption"></div>
     <div class="lb-nav">
       <button class="lb-nav-btn" id="lb-prev" aria-label="Previous image">‹</button>
@@ -2849,12 +2865,21 @@ const toast=document.getElementById('shortcut-toast');
 let toastTimer=null;
 function showToast(){toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),3200);}
 setTimeout(showToast,2000);
-document.addEventListener('keydown',(e)=>{
-  if(['INPUT','TEXTAREA'].includes(document.activeElement.tagName)) return;
-  if(e.key==='Escape'){window.scrollTo({top:0,behavior:'smooth'});return;}
-  if(e.key==='?'){showToast();return;}
-  const target=shortcutMap[e.key];
-  if(target){const el=document.querySelector(target);if(el)el.scrollIntoView({behavior:'smooth',block:'start'});}
+document.addEventListener('keydown', (e) => {
+  if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+  if (e.key === 'Escape') {
+    // Only scroll to top if neither the lightbox nor the project modal is open
+    if (!lbEl.classList.contains('open') && !modal.classList.contains('open')) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    return;
+  }
+  if (e.key === '?') { showToast(); return; }
+  const target = shortcutMap[e.key];
+  if (target) {
+    const el = document.querySelector(target);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 });
 
 /* ── PROJECT MODAL ── */
@@ -3383,11 +3408,15 @@ lbPrev.addEventListener('click',  (e) => { e.stopPropagation(); lbNavigate(-1); 
 lbNext.addEventListener('click',  (e) => { e.stopPropagation(); lbNavigate(1); });
 lbClose.addEventListener('click', () => { lbEl.classList.remove('open'); document.body.style.overflow='hidden'; });
 lbEl.addEventListener('click',    (e) => { if(e.target===lbEl){lbEl.classList.remove('open');} });
+/* ── LIGHTBOX KEYBOARD NAVIGATION ── */
 document.addEventListener('keydown', (e) => {
   if (!lbEl.classList.contains('open')) return;
-  if (e.key==='ArrowRight') lbNavigate(1);
-  if (e.key==='ArrowLeft')  lbNavigate(-1);
-  if (e.key==='Escape')     lbEl.classList.remove('open');
+  if (e.key === 'ArrowRight') lbNavigate(1);
+  if (e.key === 'ArrowLeft')  lbNavigate(-1);
+  if (e.key === 'Escape') {
+    e.stopImmediatePropagation(); 
+    lbEl.classList.remove('open');
+  }
 });
 
 /* Wire cards */
