@@ -643,8 +643,8 @@
       if (!container || !items.length) return;
       const doubled = [...items, ...items];
       container.innerHTML = doubled.map((loc) => `
-        <span class="loc-pill" data-lon="${loc.lon}" data-lat="${loc.lat}">
-          <span class="${loc.type === 'lived' ? 'legend-dot-lived' : 'legend-dot-visited'}"></span>
+        <span class="loc-pill ticker-pill ${loc.type}" data-status="${loc.type}" data-lon="${loc.lon}" data-lat="${loc.lat}">
+          <span class="ticker-dot ${loc.type}"></span>
           <span>${loc.name}</span>
         </span>
       `).join('');
