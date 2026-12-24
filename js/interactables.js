@@ -492,18 +492,68 @@
         .classed('zoom-visible', k >= VISITED_LABEL_ZOOM);
     };
 
+    let isZHeld = false;
+
+    const onKeyDown = (event) => {
+      if (event.key && event.key.toLowerCase() === 'z' && !event.repeat) {
+        isZHeld = true;
+      }
+    };
+
+    const onKeyUp = (event) => {
+      if (event.key && event.key.toLowerCase() === 'z') {
+        isZHeld = false;
+      }
+    };
+
+    const onWindowBlur = () => {
+      isZHeld = false;
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onWindowBlur);
+
+    const ZOOM_STEP_FACTOR = 0.0025;
+    const scrollHint = document.getElementById('mapScrollHint');
+    let hintTimer = null;
+    const showScrollHint = () => {
+      if (!scrollHint) return;
+      scrollHint.classList.add('visible');
+      clearTimeout(hintTimer);
+      hintTimer = setTimeout(() => scrollHint.classList.remove('visible'), 1400);
+    };
     const zoomBehavior = window.d3.zoom()
-      .scaleExtent([1, 40])
+      .scaleExtent([1, 60])
       .translateExtent([[0, 0], [width, height]])
+      .filter((event) => {
+        if (event.type === 'wheel') {
+          if (!isZHeld) {
+                      showScrollHint?.();
+                      return false;
+                    }
+          return true;
+        }
+        return !event.ctrlKey && event.button === 0;
+      })
+      .wheelDelta((event) => {
+        const scale =
+          event.deltaMode === 1
+            ? 0.06
+            : event.deltaMode
+              ? 0.8
+              : ZOOM_STEP_FACTOR;
+        return -event.deltaY * scale;
+      })
       .on('zoom', (event) => {
+        hideTooltip();
         mapGroup.attr('transform', event.transform);
         const k = event.transform.k;
         if (zoomLabel) zoomLabel.textContent = `ZOOM ${k.toFixed(1)}×`;
         updatePinScalesAndLabels(k);
       });
 
-    svg.call(zoomBehavior)
-      .on('wheel.zoom', (event) => { event.preventDefault(); }, { passive: false });
+    svg.call(zoomBehavior);
 
     document.getElementById('mapZoomIn')?.addEventListener('click', () => {
       svg.transition().duration(220).call(zoomBehavior.scaleBy, 1.5);
@@ -550,17 +600,77 @@
     const pinsLayer = mapGroup.append('g').attr('class', 'pins-layer');
 
     const showTooltip = (event, loc) => {
-      if (!tooltip) return;
-      const clientX = event.touches?.[0]?.clientX ?? event.clientX ?? 24;
-      const clientY = event.touches?.[0]?.clientY ?? event.clientY ?? 24;
+      if (!tooltip || !outer || !svgEl) return;
+      const outerRect = outer.getBoundingClientRect();
+      const innerW = outer.clientWidth;
+      const innerH = outer.clientHeight;
+      const note = loc.note || loc.comment || loc.detail || '';
+
       tooltip.innerHTML = `
         <div style="font-weight:600;color:var(--text);margin-bottom:2px;">${loc.name}</div>
         <div style="color:var(--accent);font-size:0.66rem;text-transform:uppercase;margin-bottom:4px;">${loc.type}</div>
-        <div style="color:var(--muted);font-size:0.7rem;line-height:1.4;">${loc.note || ''}</div>
+        ${note ? `<div style="color:var(--text-sub);font-size:0.7rem;line-height:1.4;">${note}</div>` : ''}
       `;
-      tooltip.style.left = `${Math.max(12, Math.min(window.innerWidth - 220, clientX + 14))}px`;
-      tooltip.style.top = `${Math.max(12, clientY - 14)}px`;
+
+      const target = event.currentTarget || event.target;
+      const attrX = Number(target?.getAttribute?.('data-x'));
+      const attrY = Number(target?.getAttribute?.('data-y'));
+      const proj = (typeof loc.lon === 'number' && typeof loc.lat === 'number')
+        ? projection([loc.lon, loc.lat])
+        : null;
+      const baseX = Number.isFinite(attrX) ? attrX : proj?.[0];
+      const baseY = Number.isFinite(attrY) ? attrY : proj?.[1];
+
+      const svgRect = svgEl.getBoundingClientRect();
+      const t = window.d3?.zoomTransform ? window.d3.zoomTransform(svgEl) : { k: 1, x: 0, y: 0 };
+
+      let px;
+      let py;
+      if (Number.isFinite(baseX) && Number.isFinite(baseY) && svgRect.width && svgRect.height) {
+        const scale = Math.min(svgRect.width / width, svgRect.height / height);
+        const offsetX = (svgRect.width - width * scale) / 2;
+        const offsetY = (svgRect.height - height * scale) / 2;
+        const zx = t.k * baseX + t.x;
+        const zy = t.k * baseY + t.y;
+        px = (svgRect.left - outerRect.left) - outer.clientLeft + offsetX + zx * scale;
+        py = (svgRect.top - outerRect.top) - outer.clientTop + offsetY + zy * scale;
+      } else {
+        const r = target.getBoundingClientRect();
+        px = r.left - outerRect.left - outer.clientLeft + r.width / 2;
+        py = r.top - outerRect.top - outer.clientTop;
+      }
+
+      const pad = 10;
+      const gap = 14;
+
+      tooltip.style.transform = 'none';
+      tooltip.style.maxWidth = '';
+      tooltip.style.left = '0px';
+      tooltip.style.top = '0px';
       tooltip.classList.add('visible');
+
+      const tipW = Math.min(tooltip.offsetWidth || 180, Math.max(120, innerW - pad * 2));
+      const tipH = Math.min(tooltip.offsetHeight || 76, Math.max(52, innerH - pad * 2));
+
+      const candidates = [
+        { left: px - tipW / 2, top: py - gap - tipH }, // above (default)
+        { left: px - tipW / 2, top: py + gap },        // below
+        { left: px + gap,      top: py - tipH / 2 },   // right
+        { left: px - gap - tipW, top: py - tipH / 2 }, // left
+      ];
+
+      const fits = (c) =>
+        c.left >= pad &&
+        c.top >= pad &&
+        c.left + tipW <= innerW - pad &&
+        c.top + tipH <= innerH - pad;
+
+      const chosen = candidates.find(fits) || candidates[0];
+      const maxLeft = Math.max(pad, innerW - pad - tipW);
+      const maxTop = Math.max(pad, innerH - pad - tipH);
+
+      tooltip.style.left = `${Math.round(Math.max(pad, Math.min(maxLeft, chosen.left)))}px`;
+      tooltip.style.top = `${Math.round(Math.max(pad, Math.min(maxTop, chosen.top)))}px`;
     };
 
     const hideTooltip = () => tooltip?.classList.remove('visible');
@@ -625,7 +735,6 @@
 
       marker
         .on('mouseenter', onEnter)
-        .on('mousemove', (event) => showTooltip(event, loc))
         .on('mouseleave', onLeave)
         .on('click', (event) => {
           event.stopPropagation();

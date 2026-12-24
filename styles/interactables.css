@@ -216,6 +216,29 @@
 .exp-slide-counter { margin-left: auto; font-family: var(--font-mono); font-size: 0.68rem; color: var(--muted); }
 
 /* ── MAP & TICKER ── */
+.map-scroll-hint {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  color: var(--text-sub);
+  padding: 6px 14px;
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.map-scroll-hint.visible {
+  opacity: 1;
+}
+
 .map-header { text-align: center; margin-bottom: 24px; }
 .map-sub { font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.1em; color: var(--muted); margin-top: 8px; }
 
@@ -252,9 +275,13 @@
   max-width: 220px;
   opacity: 0;
   transition: opacity 0.15s ease;
-  transform: translate(-50%, calc(-100% - 14px));
+  transform: translate(-50%, -100%);
   box-shadow: var(--shadow-md);
   color: var(--text);
+}
+
+#map-tooltip.visible {
+  opacity: 1;
 }
 
 .map-status,
